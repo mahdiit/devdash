@@ -118,15 +118,29 @@ function bindJiraReport(getReport) {
   const status = $('report-status');
   const table = $('report-table');
   const body = table.tBodies[0];
+  const rocketChat = $('report-rocketchat');
+  const codeBlock = $('report-code');
+  const codeContent = codeBlock.querySelector('code');
   let requestId = 0;
+
+  function clearResults() {
+    body.replaceChildren();
+    codeContent.textContent = '';
+    table.hidden = rocketChat.hidden = codeBlock.hidden = true;
+    rocketChat.setAttribute('aria-expanded', 'false');
+  }
+
+  rocketChat.onclick = () => {
+    codeBlock.hidden = !codeBlock.hidden;
+    rocketChat.setAttribute('aria-expanded', String(!codeBlock.hidden));
+  };
 
   openButton.onclick = () => {
     submit.disabled = input.readOnly = false;
     input.removeAttribute('aria-invalid');
     status.textContent = '';
     status.classList.remove('err');
-    body.replaceChildren();
-    table.hidden = true;
+    clearResults();
     dialog.showModal();
   };
 
@@ -150,8 +164,7 @@ function bindJiraReport(getReport) {
     input.removeAttribute('aria-invalid');
     status.classList.remove('err');
     status.textContent = T('loading');
-    table.hidden = true;
-    body.replaceChildren();
+    clearResults();
 
     try {
       const rows = await getReport(input.value.trim());
@@ -175,7 +188,14 @@ function bindJiraReport(getReport) {
         issueStatus.dir = 'auto';
         issueStatus.textContent = issue.status || T('reportUnavailable');
       }
-      table.hidden = rows.length === 0;
+      if (rows.length) {
+        const bullets = rows.map(issue => {
+          const details = [issue.key, issue.summary, issue.status || T('reportUnavailable')].filter(Boolean).join(' — ');
+          return `- ${details} (${issue.url})`.replace(/[\r\n\u2028\u2029]+/g, ' ');
+        });
+        codeContent.textContent = ['```', ...bullets, '```'].join('\n');
+        table.hidden = rocketChat.hidden = false;
+      }
     } catch (error) {
       if (id !== requestId) return;
       const code = error.message;

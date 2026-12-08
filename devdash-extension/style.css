@@ -57,6 +57,18 @@ a{color:var(--ac);text-decoration:none}a:hover{text-decoration:underline}
 #report-url[aria-invalid="true"] { border-color: var(--err); }
 #report-submit { justify-self: start; }
 #report-status:not(:empty) { margin-block: 16px 8px; }
+#report-rocketchat { margin-block-end: 8px; }
+#report-code {
+  margin: 0 0 8px;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--bd);
+  border-radius: var(--radius, 6px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+  user-select: all;
+}
 #report-table td { overflow-wrap: anywhere; }
 
 /* options */
