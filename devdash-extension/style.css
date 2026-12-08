@@ -39,6 +39,26 @@ a{color:var(--ac);text-decoration:none}a:hover{text-decoration:underline}
 .age-warn{background:var(--warn);color:#000}.age-bad{background:var(--err);color:#fff}
 .sm{font-size:11px}
 #toast{position:fixed;bottom:16px;inset-inline-start:16px;background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:6px;display:none}
+
+#report-dialog {
+  width: min(680px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 20px;
+  overflow: auto;
+  background: var(--card);
+  color: var(--fg);
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+}
+#report-dialog::backdrop { background: rgb(9 17 33 / 55%); }
+.report-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#report-form { display: grid; gap: 8px; margin-block-start: 16px; }
+#report-form label { font-weight: 600; }
+#report-url[aria-invalid="true"] { border-color: var(--err); }
+#report-submit { justify-self: start; }
+#report-status:not(:empty) { margin-block: 16px 8px; }
+#report-table td { overflow-wrap: anywhere; }
+
 /* options */
 .wrap{max-width:900px;margin:0 auto}
 .row{display:grid;grid-template-columns:160px 1fr;gap:8px;align-items:center;margin-bottom:8px}.row input,.row select{width:100%}

@@ -2,6 +2,27 @@
 <title>Daily Dev Dashboard</title>
 <link rel="stylesheet" href="style.css">
 <header><h1 data-t="title"></h1><span id="t" class="m"></span>
-  <button class="s" id="lang"></button><button class="s" id="settings" data-t="settings"></button><button id="refresh" data-t="refresh"></button></header>
+  <button class="s" id="lang"></button><button class="s" id="settings" data-t="settings"></button><button class="s" id="report-open" type="button" data-t="reportTitle">Jira report</button><button id="refresh" data-t="refresh"></button></header>
 <div id="kpi"></div><main id="m"></main><div id="toast"></div>
+<dialog id="report-dialog" aria-labelledby="report-title">
+  <div class="report-heading">
+    <h2 id="report-title" data-t="reportTitle"></h2>
+    <button class="s" id="report-close" type="button" data-t="reportClose"></button>
+  </div>
+  <form id="report-form" novalidate>
+    <label for="report-url" data-t="reportUrl"></label>
+    <input id="report-url" type="url" dir="ltr" required autofocus spellcheck="false"
+      aria-describedby="report-status">
+    <button id="report-submit" type="submit" data-t="reportGenerate"></button>
+  </form>
+  <p id="report-status" role="status"></p>
+  <table id="report-table" aria-labelledby="report-title" hidden>
+    <thead><tr>
+      <th scope="col" data-t="c_key"></th>
+      <th scope="col" data-t="c_summary"></th>
+      <th scope="col" data-t="c_status"></th>
+    </tr></thead>
+    <tbody></tbody>
+  </table>
+</dialog>
 <script type="module" src="dashboard.js"></script>

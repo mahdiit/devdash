@@ -6,7 +6,7 @@
 @font-face{font-family:Vazirmatn;src:url(/fonts/Vazirmatn.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFF,U+200C-200D}
 body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:14px/1.5 Vazirmatn,system-ui,sans-serif}
 button,select,input{font-family:inherit}
-header{display:flex;gap:12px;align-items:center;margin-bottom:16px}h1{font-size:18px;margin:0;flex:1}
+header{display:flex;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap}h1{font-size:18px;margin:0;flex:1}
 button,select{background:var(--ac);color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit}
 button.s,select.s{background:none;color:var(--ac);border:1px solid var(--bd);padding:1px 8px;font-size:12px}
 button.s:hover{border-color:var(--ac)}button:disabled{opacity:.5}
@@ -41,18 +41,80 @@ a{color:var(--ac);text-decoration:none}a:hover{text-decoration:underline}
 .age-warn{background:var(--warn);color:#000}.age-bad{background:var(--err);color:#fff}
 .sm{font-size:11px}
 #toast{position:fixed;bottom:16px;inset-inline-start:16px;background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:6px;display:none}
+
+#report-dialog {
+  box-sizing: border-box;
+  width: min(680px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 16px;
+  overflow: auto;
+  background: var(--card);
+  color: var(--fg);
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+}
+#report-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.report-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.report-heading h2 { margin: 0; font-size: 16px; }
+#report-form { display: grid; gap: 8px; margin-block-start: 16px; }
+#report-url {
+  min-width: 0;
+  padding: 6px 8px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--bd);
+  border-radius: 6px;
+}
+#report-url[aria-invalid="true"] { border-color: var(--err); }
+#report-submit { justify-self: start; color: var(--card); }
+#report-status:empty { margin: 0; }
+#report-table td { overflow-wrap: anywhere; }
 </style>
 <header><h1 data-t="title"></h1><span id="t" class="m"></span>
-  <button class="s" id="lang" onclick="setLang(L==='en'?'fa':'en')"></button><button id="refresh" onclick="load()" data-t="refresh"></button></header>
+  <button class="s" id="lang" onclick="setLang(L==='en'?'fa':'en')"></button>
+  <button class="s" id="report-open" data-t="reportTitle"></button><button id="refresh" onclick="load()" data-t="refresh"></button></header>
 <div id="kpi"></div><main id="m"></main><div id="toast"></div>
+<dialog id="report-dialog" aria-labelledby="report-title">
+  <div class="report-heading">
+    <h2 id="report-title" data-t="reportTitle"></h2>
+    <button class="s" id="report-close" type="button" data-t="reportClose"></button>
+  </div>
+  <form id="report-form" novalidate>
+    <label for="report-url" data-t="reportUrl"></label>
+    <input id="report-url" type="url" dir="ltr" required autofocus spellcheck="false"
+      aria-describedby="report-status">
+    <button id="report-submit" type="submit" data-t="reportGenerate"></button>
+  </form>
+  <p id="report-status" role="status"></p>
+  <table id="report-table" aria-labelledby="report-title" hidden>
+    <thead><tr>
+      <th scope="col" data-t="c_key"></th>
+      <th scope="col" data-t="c_summary"></th>
+      <th scope="col" data-t="c_status"></th>
+    </tr></thead>
+    <tbody></tbody>
+  </table>
+</dialog>
 <script>
 const I={en:{title:'Daily Dev Dashboard',refresh:'Refresh',loading:'Loading…',updated:'Updated',none:'nothing 🎉',
   approve:'Approve',comment:'Comment',done:'Mark done',assign:'Assign to me',transition:'Transition…',
+    reportTitle: 'Jira Report', reportUrl: 'GitLab merge request URL', reportGenerate: 'Generate Report', reportClose: 'Close',
+    reportIssues: 'Matched issues', reportEmpty: 'No matching Jira issues were found in the merge request.',
+    reportUnavailable: 'Status unavailable', reportInvalidUrl: 'Enter a merge request URL for your configured GitLab server.',
+    reportConfig: 'Configure both GitLab and Jira connections to generate a report.',
+    reportGitlabFailed: 'Could not load the merge request commits. Check GitLab access and try again.',
+    reportFailed: 'Could not generate the report. Try again.',
   prompt:'Comment text:',ok:'Done',confirmApprove:'Approve this merge request?',ago:['m ago','h ago','d ago'],lang:'فارسی',
   newc:'new',newb:'NEW',jstat:'Jira status mix',c_title:'Title',c_project:'Project',c_author:'Author',c_status:'Status',c_updated:'Updated',
   c_summary:'Summary',c_priority:'Priority',c_actions:'Actions',c_created:'Created',today:'today',days:'days',hours:'hours',merged:'Merged',notmerged:'Not merged',f_all:'All',c_threads:'Review threads',open:'open',resolved:'resolved',tthreads:'Review threads (all MRs)',c_key:'Key',q:{}},
  fa:{title:'داشبورد روزانه توسعه',refresh:'بازخوانی',loading:'در حال بارگذاری…',updated:'به‌روزرسانی',none:'موردی نیست 🎉',
   approve:'تأیید',comment:'نظر',done:'انجام شد',assign:'واگذاری به من',transition:'تغییر وضعیت…',
+    reportTitle: 'گزارش جیرا', reportUrl: 'آدرس درخواست ادغام گیت‌لب', reportGenerate: 'ساخت گزارش', reportClose: 'بستن',
+    reportIssues: 'موارد پیدا شده', reportEmpty: 'در این درخواست ادغام موردی از جیرا پیدا نشد.',
+    reportUnavailable: 'وضعیت در دسترس نیست', reportInvalidUrl: 'آدرس یک درخواست ادغام از سرور گیت‌لب تنظیم‌شده را وارد کنید.',
+    reportConfig: 'برای ساخت گزارش، اتصال گیت‌لب و جیرا را تنظیم کنید.',
+    reportGitlabFailed: 'دریافت کامیت‌های درخواست ادغام ممکن نشد. دسترسی گیت‌لب را بررسی و دوباره تلاش کنید.',
+    reportFailed: 'ساخت گزارش ممکن نشد. دوباره تلاش کنید.',
   prompt:'متن نظر:',ok:'انجام شد',confirmApprove:'این درخواست ادغام تأیید شود؟',ago:['دقیقه پیش','ساعت پیش','روز پیش'],lang:'English',
   newc:'جدید',newb:'جدید',jstat:'وضعیت تسک‌های جیرا',c_title:'عنوان',c_project:'پروژه',c_author:'نویسنده',c_status:'وضعیت',c_updated:'به‌روزرسانی',
   c_summary:'خلاصه',c_priority:'اولویت',c_actions:'عملیات',c_created:'ایجاد',today:'امروز',days:'روز',hours:'ساعت',merged:'ادغام‌شده',notmerged:'ادغام‌نشده',f_all:'همه',c_threads:'نظرات بازبینی',open:'باز',resolved:'حل‌شده',tthreads:'نظرات بازبینی (همه MRها)',c_key:'کلید',
@@ -147,5 +209,88 @@ async function load(){
     ls('seen',JSON.stringify(seen));if(!PREV){PREV=seen;} // first ever visit: nothing is "new"
   }catch(e){document.getElementById('m').innerHTML='<p class="err">'+esc(e)+'</p>'}
   finally{rb.disabled=false;rb.classList.remove('busy')}}
+function bindJiraReport(getReport) {
+  const openButton = document.getElementById('report-open');
+  const dialog = document.getElementById('report-dialog');
+  const input = document.getElementById('report-url');
+  const submit = document.getElementById('report-submit');
+  const status = document.getElementById('report-status');
+  const table = document.getElementById('report-table');
+  const body = table.tBodies[0];
+  let requestId = 0;
+
+  openButton.onclick = () => {
+    submit.disabled = input.readOnly = false;
+    input.removeAttribute('aria-invalid');
+    status.textContent = '';
+    status.classList.remove('err');
+    body.replaceChildren();
+    table.hidden = true;
+    dialog.showModal();
+  };
+
+  function close() {
+    requestId++;
+    dialog.close();
+    openButton.focus();
+  }
+
+  document.getElementById('report-close').onclick = close;
+  dialog.oncancel = event => {
+    event.preventDefault();
+    close();
+  };
+
+  document.getElementById('report-form').onsubmit = async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const id = ++requestId;
+    submit.disabled = input.readOnly = true;
+    input.removeAttribute('aria-invalid');
+    status.classList.remove('err');
+    status.textContent = T('loading');
+    table.hidden = true;
+    body.replaceChildren();
+
+    try {
+      const rows = await getReport(input.value.trim());
+      if (id !== requestId) return;
+      status.textContent = rows.length
+        ? T('reportIssues') + ' (' + rows.length.toLocaleString(document.documentElement.lang) + ')'
+        : T('reportEmpty');
+      for (const issue of rows) {
+        const row = body.insertRow();
+        const link = document.createElement('a');
+        link.href = issue.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.dir = 'ltr';
+        link.textContent = issue.key;
+        row.insertCell().append(link);
+        const summary = row.insertCell();
+        summary.dir = 'auto';
+        summary.textContent = issue.summary ?? '—';
+        const issueStatus = row.insertCell();
+        issueStatus.dir = 'auto';
+        issueStatus.textContent = issue.status || T('reportUnavailable');
+      }
+      table.hidden = rows.length === 0;
+    } catch (error) {
+      if (id !== requestId) return;
+      const code = error.message;
+      const known = ['reportInvalidUrl', 'reportConfig', 'reportGitlabFailed'].includes(code);
+      status.textContent = T(known ? code : 'reportFailed');
+      status.classList.add('err');
+      if (code === 'reportInvalidUrl') {
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
+      }
+    } finally {
+      if (id === requestId) submit.disabled = input.readOnly = false;
+    }
+  };
+}
+
+bindJiraReport(url => post({ action: 'mr-jira-report', url }));
 setLang(L);load();setInterval(load,5*60e3);
 </script>

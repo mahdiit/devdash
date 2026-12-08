@@ -5,12 +5,13 @@ const load = () => JSON.parse(fs.readFileSync(cfgFile, 'utf8')); // re-read per 
 if (load().verify_ssl === false) process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 const base = u => u.replace(/\/+$/, '');
 
-async function call(method, url, headers, body) {
-  const r = await fetch(url, { method, signal: AbortSignal.timeout(20000),
+async function call(method, url, headers, body, { includeHeaders = false, ...fetchOptions } = {}) {
+  const r = await fetch(url, { ...fetchOptions, method, signal: AbortSignal.timeout(20000),
     headers: body ? { ...headers, 'Content-Type': 'application/json' } : headers, body: body && JSON.stringify(body) });
   const t = await r.text();
   if (!r.ok) throw new Error(`${r.status} ${r.statusText} ${t.slice(0, 200)}`);
-  return t ? JSON.parse(t) : {};
+  const data = t ? JSON.parse(t) : {};
+  return includeHeaders ? { data, headers: r.headers } : data;
 }
 const glH = c => ({ 'PRIVATE-TOKEN': c.gitlab.token });
 const jrH = c => ({ Authorization: c.jira.auth === 'basic'
@@ -60,7 +61,15 @@ async function collect() {
 }
 
 async function act(a) {
-  const c = load(), g = c.gitlab && base(c.gitlab.url), j = c.jira && base(c.jira.url) + (c.jira.api || '/rest/api/2');
+  const c = load();
+  if (a.action === 'mr-jira-report') {
+    const { generateJiraReport } = await import('./mr-jira-report.mjs');
+    const options = { redirect: 'error', cache: 'no-store' };
+    return generateJiraReport(c, a.url,
+      url => call('GET', url, glH(c), undefined, { ...options, includeHeaders: true }),
+      url => call('GET', url, jrH(c), undefined, options));
+  }
+  const g = c.gitlab && base(c.gitlab.url), j = c.jira && base(c.jira.url) + (c.jira.api || '/rest/api/2');
   const mr = `${g}/api/v4/projects/${encodeURIComponent(a.pid)}/merge_requests/${encodeURIComponent(a.iid)}`;
   const is = `${j}/issue/${encodeURIComponent(a.key)}`;
   switch (a.action) {

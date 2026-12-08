@@ -1,4 +1,4 @@
-import { getCfg, setCfg, collect, act, I, makeT, esc, applyLang } from './common.js';
+import { getCfg, setCfg, collect, act, jiraReport, I, makeT, esc, applyLang } from './common.js';
 
 let cfg, L, T, D = null, TAB = {}, timer, MF = 'all'; // MF: merged filter for MR tables
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} };
@@ -109,6 +109,90 @@ async function load() {
   finally { rb.disabled = false; rb.classList.remove('busy'); }
 }
 function schedule() { clearInterval(timer); timer = setInterval(load, Math.max(1, cfg.refreshMin) * 60e3); }
+
+function bindJiraReport(getReport) {
+  const openButton = $('report-open');
+  const dialog = $('report-dialog');
+  const input = $('report-url');
+  const submit = $('report-submit');
+  const status = $('report-status');
+  const table = $('report-table');
+  const body = table.tBodies[0];
+  let requestId = 0;
+
+  openButton.onclick = () => {
+    submit.disabled = input.readOnly = false;
+    input.removeAttribute('aria-invalid');
+    status.textContent = '';
+    status.classList.remove('err');
+    body.replaceChildren();
+    table.hidden = true;
+    dialog.showModal();
+  };
+
+  function close() {
+    requestId++;
+    dialog.close();
+    openButton.focus();
+  }
+
+  $('report-close').onclick = close;
+  dialog.oncancel = event => {
+    event.preventDefault();
+    close();
+  };
+
+  $('report-form').onsubmit = async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const id = ++requestId;
+    submit.disabled = input.readOnly = true;
+    input.removeAttribute('aria-invalid');
+    status.classList.remove('err');
+    status.textContent = T('loading');
+    table.hidden = true;
+    body.replaceChildren();
+
+    try {
+      const rows = await getReport(input.value.trim());
+      if (id !== requestId) return;
+      status.textContent = rows.length
+        ? T('reportIssues') + ' (' + rows.length.toLocaleString(document.documentElement.lang) + ')'
+        : T('reportEmpty');
+      for (const issue of rows) {
+        const row = body.insertRow();
+        const link = document.createElement('a');
+        link.href = issue.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.dir = 'ltr';
+        link.textContent = issue.key;
+        row.insertCell().append(link);
+        const summary = row.insertCell();
+        summary.dir = 'auto';
+        summary.textContent = issue.summary ?? '—';
+        const issueStatus = row.insertCell();
+        issueStatus.dir = 'auto';
+        issueStatus.textContent = issue.status || T('reportUnavailable');
+      }
+      table.hidden = rows.length === 0;
+    } catch (error) {
+      if (id !== requestId) return;
+      const code = error.message;
+      const known = ['reportInvalidUrl', 'reportConfig', 'reportGitlabFailed'].includes(code);
+      status.textContent = T(known ? code : 'reportFailed');
+      status.classList.add('err');
+      if (code === 'reportInvalidUrl') {
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
+      }
+    } finally {
+      if (id === requestId) submit.disabled = input.readOnly = false;
+    }
+  };
+}
+
+bindJiraReport(async url => jiraReport(await getCfg(), url));
 
 $('lang').onclick = async () => { cfg.lang = L === 'en' ? 'fa' : 'en'; await setCfg(cfg); setLang(cfg.lang); };
 $('settings').onclick = () => chrome.runtime.openOptionsPage();

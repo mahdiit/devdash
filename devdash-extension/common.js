@@ -1,4 +1,6 @@
 // Shared by dashboard + options: config storage, i18n, GitLab/Jira API.
+import { generateJiraReport } from './mr-jira-report.mjs';
+
 export const DEFAULTS = {
   lang: 'en', refreshMin: 5,
   gitlab: { url: '', token: '', username: '', queries: [
@@ -22,6 +24,12 @@ export const originOf = url => { try { const u = new URL(url); return `${u.proto
 export const I = {
   en: { title: 'Daily Dev Dashboard', refresh: 'Refresh', loading: 'Loading…', updated: 'Updated', none: 'nothing 🎉',
     approve: 'Approve', comment: 'Comment', done: 'Mark done', assign: 'Assign to me', transition: 'Transition…',
+    reportTitle: 'Jira report', reportUrl: 'GitLab merge request URL', reportGenerate: 'Generate report', reportClose: 'Close',
+    reportIssues: 'Matched issues', reportEmpty: 'No matching Jira issues were found in the merge request.',
+    reportUnavailable: 'Status unavailable', reportInvalidUrl: 'Enter a merge request URL for your configured GitLab server.',
+    reportConfig: 'Configure both GitLab and Jira connections to generate a report.',
+    reportGitlabFailed: 'Could not load the merge request commits. Check GitLab access and try again.',
+    reportFailed: 'Could not generate the report. Try again.',
     prompt: 'Comment text:', ok: 'Done', confirmApprove: 'Approve this merge request?', ago: ['m ago', 'h ago', 'd ago'], lang: 'فارسی',
     newc: 'new', newb: 'NEW', jstat: 'Jira status mix', c_title: 'Title', c_project: 'Project', c_author: 'Author', c_status: 'Status',
     c_updated: 'Updated', c_summary: 'Summary', c_priority: 'Priority', c_actions: 'Actions', c_created: 'Created', today: 'today', days: 'days', hours: 'hours', merged: 'Merged', notmerged: 'Not merged', f_all: 'All', c_key: 'Key', c_threads: 'Review threads',
@@ -36,6 +44,12 @@ export const I = {
     q: {} },
   fa: { title: 'داشبورد روزانه توسعه', refresh: 'بازخوانی', loading: 'در حال بارگذاری…', updated: 'به‌روزرسانی', none: 'موردی نیست 🎉',
     approve: 'تأیید', comment: 'نظر', done: 'انجام شد', assign: 'واگذاری به من', transition: 'تغییر وضعیت…',
+    reportTitle: 'گزارش جیرا', reportUrl: 'آدرس درخواست ادغام گیت‌لب', reportGenerate: 'ساخت گزارش', reportClose: 'بستن',
+    reportIssues: 'موارد پیدا شده', reportEmpty: 'در این درخواست ادغام موردی از جیرا پیدا نشد.',
+    reportUnavailable: 'وضعیت در دسترس نیست', reportInvalidUrl: 'آدرس یک درخواست ادغام از سرور گیت‌لب تنظیم‌شده را وارد کنید.',
+    reportConfig: 'برای ساخت گزارش، اتصال گیت‌لب و جیرا را تنظیم کنید.',
+    reportGitlabFailed: 'دریافت کامیت‌های درخواست ادغام ممکن نشد. دسترسی گیت‌لب را بررسی و دوباره تلاش کنید.',
+    reportFailed: 'ساخت گزارش ممکن نشد. دوباره تلاش کنید.',
     prompt: 'متن نظر:', ok: 'انجام شد', confirmApprove: 'این درخواست ادغام تأیید شود؟', ago: ['دقیقه پیش', 'ساعت پیش', 'روز پیش'], lang: 'English',
     newc: 'جدید', newb: 'جدید', jstat: 'وضعیت تسک‌های جیرا', c_title: 'عنوان', c_project: 'پروژه', c_author: 'نویسنده', c_status: 'وضعیت',
     c_updated: 'به‌روزرسانی', c_summary: 'خلاصه', c_priority: 'اولویت', c_actions: 'عملیات', c_created: 'ایجاد', today: 'امروز', days: 'روز', hours: 'ساعت', merged: 'ادغام‌شده', notmerged: 'ادغام‌نشده', f_all: 'همه', c_key: 'کلید', c_threads: 'نظرات بازبینی',
@@ -59,20 +73,28 @@ export function applyLang(lang) {
 
 // ---------- API ----------
 const base = u => u.replace(/\/+$/, '');
-async function call(method, url, headers, body) {
+async function call(method, url, headers, body, { includeHeaders = false, ...fetchOptions } = {}) {
   let r;
   try {
-    r = await fetch(url, { method, credentials: 'omit', signal: AbortSignal.timeout(20000),
+    r = await fetch(url, { ...fetchOptions, method, credentials: 'omit', signal: AbortSignal.timeout(20000),
       headers: body ? { ...headers, 'Content-Type': 'application/json' } : headers, body: body && JSON.stringify(body) });
   } catch (e) { throw new Error(`Network error (${new URL(url).host}): check URL, HTTPS certificate and site access permission`); }
   const t = await r.text();
   if (!r.ok) throw new Error(`${r.status} ${r.statusText} ${t.slice(0, 200)}`);
-  return t ? JSON.parse(t) : {};
+  const data = t ? JSON.parse(t) : {};
+  return includeHeaders ? { data, headers: r.headers } : data;
 }
 const glH = c => ({ 'PRIVATE-TOKEN': c.gitlab.token });
 const jrH = c => ({ 'X-Atlassian-Token': 'no-check', // Jira XSRF guard rejects browser-origin POSTs without it
   Authorization: c.jira.auth === 'basic' ? 'Basic ' + btoa(unescape(encodeURIComponent(`${c.jira.username}:${c.jira.token}`))) : 'Bearer ' + c.jira.token });
 const jApi = c => base(c.jira.url) + (c.jira.api || '/rest/api/2');
+
+export function jiraReport(c, mrUrl) {
+  const options = { redirect: 'error', cache: 'no-store' };
+  return generateJiraReport(c, mrUrl,
+    url => call('GET', url, glH(c), undefined, { ...options, includeHeaders: true }),
+    url => call('GET', url, jrH(c), undefined, options));
+}
 const settle = (queries, fn) => Promise.all(queries.map(async ({ name, q }) => {
   try { return { name, items: await fn(q) }; } catch (e) { return { name, error: String(e.message || e) }; }
 }));
