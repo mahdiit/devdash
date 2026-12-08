@@ -27,6 +27,46 @@ h2{font-size:15px;margin:0 0 8px}
 .tab{background:none;color:var(--mut);border-radius:6px 6px 0 0;border-bottom:2px solid transparent}
 .tab.on{color:var(--fg);border-bottom-color:var(--ac);font-weight:600}
 .n{background:var(--bd);color:var(--fg);border-radius:10px;padding:0 7px;font-size:12px;margin-inline-start:6px}
+.jira-filters, .jira-filters label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.jira-filters { gap: 8px 14px; margin-block: 8px; color: var(--mut); font-size: 12px; }
+.jira-filters label { min-width: 0; max-width: 100%; }
+.jira-filters select {
+  min-width: 0;
+  min-height: 32px;
+  max-inline-size: min(220px, 100%);
+  padding: 3px 8px;
+  border: 1px solid var(--bd);
+  color: var(--fg);
+  background: var(--card);
+}
+.jira-sort-heading { padding-block: 0; }
+.jira-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  margin-inline: -4px;
+  padding: 0 4px;
+  color: inherit;
+  background: transparent;
+}
+.jira-sort:hover { color: var(--fg); background: var(--bg); }
+[aria-sort] .jira-sort { color: var(--ac); }
+.jira-sort:focus-visible, .jira-filters select:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
+.jira-sort-icon { display: grid; gap: 3px; }
+.jira-sort-icon::before, .jira-sort-icon::after {
+  content: "";
+  border-inline: 3px solid transparent;
+}
+.jira-sort-icon::before { border-bottom: 4px solid currentColor; }
+.jira-sort-icon::after { border-top: 4px solid currentColor; }
+[aria-sort="ascending"] .jira-sort-icon::after,
+[aria-sort="descending"] .jira-sort-icon::before { visibility: hidden; }
 table{width:100%;border-collapse:collapse}th{color:var(--mut);font-size:12px;font-weight:600;text-align:start;padding:4px 8px;white-space:nowrap}
 td{padding:6px 8px;border-top:1px solid var(--bd);vertical-align:top}tr:hover td{background:color-mix(in srgb,var(--ac) 6%,transparent)}
 a{color:var(--ac);text-decoration:none}a:hover{text-decoration:underline}
@@ -116,6 +156,8 @@ const I={en:{title:'Daily Dev Dashboard',refresh:'Refresh',loading:'Loading…',
     reportTitle: 'Jira Report', reportUrl: 'GitLab merge request URL', reportGenerate: 'Generate Report', reportClose: 'Close',
     reportIssues: 'Matched issues', reportEmpty: 'No matching Jira issues were found in the merge request.',
     reportRocketChat: 'Rocket.Chat code block',
+    jiraNoMatches: 'No tasks match these filters.', jiraUnset: 'Not set', jiraSortName: 'Sort by name',
+    jiraSortReset: 'Restore query order',
     reportUnavailable: 'Status unavailable', reportInvalidUrl: 'Enter a merge request URL for your configured GitLab server.',
     reportConfig: 'Configure both GitLab and Jira connections to generate a report.',
     reportGitlabFailed: 'Could not load the merge request commits. Check GitLab access and try again.',
@@ -128,6 +170,8 @@ const I={en:{title:'Daily Dev Dashboard',refresh:'Refresh',loading:'Loading…',
     reportTitle: 'گزارش جیرا', reportUrl: 'آدرس درخواست ادغام گیت‌لب', reportGenerate: 'ساخت گزارش', reportClose: 'بستن',
     reportIssues: 'موارد پیدا شده', reportEmpty: 'در این درخواست ادغام موردی از جیرا پیدا نشد.',
     reportRocketChat: 'بلوک کد راکت‌چت',
+    jiraNoMatches: 'هیچ تسکی با این فیلترها مطابقت ندارد.', jiraUnset: 'تنظیم‌نشده', jiraSortName: 'مرتب‌سازی بر اساس نام',
+    jiraSortReset: 'بازگشت به ترتیب کوئری',
     reportUnavailable: 'وضعیت در دسترس نیست', reportInvalidUrl: 'آدرس یک درخواست ادغام از سرور گیت‌لب تنظیم‌شده را وارد کنید.',
     reportConfig: 'برای ساخت گزارش، اتصال گیت‌لب و جیرا را تنظیم کنید.',
     reportGitlabFailed: 'دریافت کامیت‌های درخواست ادغام ممکن نشد. دسترسی گیت‌لب را بررسی و دوباره تلاش کنید.',
@@ -139,6 +183,8 @@ const I={en:{title:'Daily Dev Dashboard',refresh:'Refresh',loading:'Loading…',
      'Pending todos':'کارهای در انتظار','Assigned to me (open)':'واگذارشده به من (باز)','Changed in last 24h':'تغییریافته در ۲۴ ساعت گذشته',
      'Reported by me (open)':'گزارش‌شده توسط من (باز)'}}};
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch{}};
+const jiraViews = new Map();
+const jiraColumns = { c_status: 'state', c_priority: 'priority' };
 let L=ls('lang')||'en', D=null, TAB={}, MF='all', // MF: merged filter for MR tables
  PREV=JSON.parse(ls('seen')||'null'); // PREV: urls seen at last visit, fixed for this page session
 const T=k=>I[L][k]??k, Q=n=>I[L].q[n]||n, esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -174,24 +220,105 @@ const COLS={
   mr:[['c_title',(i,n)=>(n?`<span class="badge">${T('newb')}</span>`:'')+link(i)],['c_author',i=>esc(i.author)],['c_status',i=>`<span class="pill">${esc(i.status)}</span> <span class="pill ${i.merged?'done':''}">${esc(T(i.merged?'merged':'notmerged'))}</span>`],['c_threads',i=>i.open==null?'':`<span class="nw"><b class="${i.open?'err':''}">${fmt(i.open)}</b> ${esc(T('open'))} · <span style="color:var(--ok)">${fmt(i.resolved)}</span> ${esc(T('resolved'))}</span>`]],
   todo:[['c_title',(i,n)=>(n?`<span class="badge">${T('newb')}</span>`:'')+link(i)],['c_status',i=>`<span class="pill">${esc(i.status)}</span>`]],
   issue:[['c_key',i=>`<a class="k" href="${esc(i.url)}" target="_blank">${esc(i.key)}</a>`],['c_summary',(i,n)=>(n?`<span class="badge">${T('newb')}</span>`:'')+`<span dir="auto">${esc(i.title)}</span>`],
-    ['c_status',i=>`<span class="pill ${esc(i.cat)}">${esc(i.state)}</span>`],['c_priority',i=>esc(i.priority)]]};
+    ['c_status',i=>i.state?`<span class="pill ${esc(i.cat)}" dir="auto">${esc(i.state)}</span>`:'<span class="m">—</span>'],
+    ['c_priority',i=>`<bdi>${esc(jiraValue(i, 'priority') || '—')}</bdi>`]]};
 const dt=d=>new Date(d).toLocaleString(L==='fa'?'fa-IR':undefined,{dateStyle:'short',timeStyle:'short'});
 const when=d=>`${esc(ago(d))}<div class="m sm">${esc(dt(d))}</div>`; // relative text, exact timestamp below
 const created=d=>{const ms=Date.now()-new Date(d),n=Math.floor(ms/864e5),h=Math.floor(ms/36e5)%24; // age in days: 2 = yellow, >2 = red
   const span=[n&&fmt(n)+' '+esc(T('days')),(h||!n)&&fmt(h)+' '+esc(T('hours'))].filter(Boolean).join(' ');
   return `<span class="${n>2?'age-bad':n===2?'age-warn':''}">${span}</span><div class="m sm">${esc(dt(d))}</div>`};
-function table(sys,g){
+const jiraValue = (item, key) => key === 'priority' && item[key] === '-' ? '' : item[key] || '';
+
+function jiraItems(items, view) {
+  const keys = Object.values(jiraColumns);
+  const filtered = items.filter(item => keys.every(key =>
+    view[key] == null || jiraValue(item, key) === view[key]));
+  if (!view.sort) return filtered;
+
+  const compare = new Intl.Collator(L, { numeric: true }).compare;
+  return filtered.sort((left, right) => {
+    const a = jiraValue(left, view.sort), b = jiraValue(right, view.sort);
+    if (!a || !b) return Number(!a) - Number(!b);
+    return (view.descending ? -1 : 1) * compare(a, b);
+  });
+}
+
+function jiraFilters(items, view) {
+  const filters = document.createElement('div');
+  filters.className = 'jira-filters';
+  const compare = new Intl.Collator(L, { numeric: true }).compare;
+  for (const [heading, key] of Object.entries(jiraColumns)) {
+    const label = document.createElement('label');
+    label.textContent = T(heading);
+    const values = [...new Set(items.map(item => jiraValue(item, key)))];
+    if (view[key] != null && !values.includes(view[key])) values.push(view[key]);
+    values.sort(compare);
+
+    const select = document.createElement('select');
+    select.dataset.jiraControl = 'jira/filter/' + key;
+    select.add(new Option(T('f_all')));
+    for (const value of values) select.add(new Option(value || T('jiraUnset')));
+    select.selectedIndex = values.indexOf(view[key]) + 1;
+    select.onchange = () => {
+      view[key] = values[select.selectedIndex - 1];
+      render();
+    };
+    label.append(select);
+    filters.append(label);
+  }
+  return filters;
+}
+
+function configureJiraHeading(th, key, view) {
+  const direction = view.sort === key ? (view.descending ? 'descending' : 'ascending') : '';
+  if (direction) th.setAttribute('aria-sort', direction);
+  th.classList.add('jira-sort-heading');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'jira-sort';
+  button.dataset.jiraControl = 'jira/sort/' + key;
+  button.title = T(direction === 'descending' ? 'jiraSortReset' : 'jiraSortName');
+  button.textContent = th.textContent;
+  const icon = document.createElement('span');
+  icon.className = 'jira-sort-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  button.append(icon);
+  button.onclick = () => {
+    view.sort = direction === 'descending' ? null : key;
+    view.descending = direction === 'ascending';
+    render();
+  };
+  th.replaceChildren(button);
+}
+
+function table(sys,g,jiraView){
   const d=document.createElement('div');
   if(g.error){d.className='err ltr';d.textContent=g.error;return d}
-  const items=g.items[0]?.type==='mr'?g.items.filter(i=>MF==='all'||(MF==='merged')===i.merged):g.items;
-  if(!items.length){d.className='m';d.textContent=T('none');return d}
-  const type=items[0].type,cols=COLS[type],hasCreated=type!=='issue',tbl=document.createElement('table');
-  tbl.innerHTML='<tr>'+cols.map(c=>`<th>${esc(T(c[0]))}</th>`).join('')+(hasCreated?`<th>${esc(T('c_created'))}</th>`:'')+`<th>${esc(T('c_updated'))}</th><th>${esc(T('c_actions'))}</th></tr>`;
-  for(const i of items){const tr=tbl.insertRow(),n=isNew(sys,g,i);
+  const type = g.items[0]?.type;
+  const items = jiraView ? jiraItems(g.items, jiraView) : type === 'mr'
+    ? g.items.filter(i=>MF==='all'||(MF==='merged')===i.merged) : g.items;
+  if (!items.length && (!jiraView || !type)) { d.className = 'm'; d.textContent = T('none'); return d; }
+  const cols=COLS[type],hasCreated=type!=='issue',tbl=document.createElement('table');
+  const headings = [...cols.map(([label]) => label), ...(hasCreated ? ['c_created'] : []), 'c_updated', 'c_actions'];
+  tbl.innerHTML = '<thead><tr>' + headings.map(label => `<th scope="col">${esc(T(label))}</th>`).join('') + '</tr></thead>';
+  if (jiraView) {
+    for (const [index, label] of headings.entries()) {
+      if (jiraColumns[label]) configureJiraHeading(tbl.tHead.rows[0].cells[index], jiraColumns[label], jiraView);
+    }
+  }
+  const body = tbl.createTBody();
+  if (!items.length) {
+    const cell = body.insertRow().insertCell();
+    cell.colSpan = headings.length;
+    cell.className = 'm';
+    cell.textContent = T('jiraNoMatches');
+  }
+  for(const i of items){const tr=body.insertRow(),n=isNew(sys,g,i);
     tr.innerHTML=cols.map(c=>`<td>${c[1](i,n)}</td>`).join('')+(hasCreated?`<td class="nw">${created(i.created)}</td>`:'')+`<td class="nw">${when(i.updated)}</td><td><button class="s ops" title="${esc(T('c_actions'))}">⋯</button></td>`;
     const b=tr.querySelector('.ops');b.onclick=e=>{e.stopPropagation();openMenu(b,A[i.type](i,b))}}
   return tbl}
 function render(){
+  const focusedJiraControl = document.activeElement?.dataset.jiraControl;
   // KPI tiles: one per query group + Jira status mix
   const k=document.getElementById('kpi');k.innerHTML='';
   for(const [sys,v] of Object.entries(D))for(const g of v.groups){
@@ -213,10 +340,21 @@ function render(){
     s.innerHTML=`<h2>${sys==='gitlab'?'GitLab':'Jira'} <a class="m" href="${esc(v.url)}" target="_blank">${esc(v.url)}</a></h2><div class="tabs"></div>`;
     for(const g of v.groups){const b=document.createElement('button');b.className='tab'+(g===cur?' on':'');
       b.innerHTML=esc(Q(g.name))+`<span class="n">${g.items?fmt(g.items.length):'!'}</span>`;b.onclick=()=>{TAB[sys]=g.name;render()};s.querySelector('.tabs').append(b)}
+    let jiraView;
+    if (sys === 'jira' && cur.items && (cur.items.length || jiraViews.has(cur.name))) {
+      jiraView = jiraViews.get(cur.name) ?? {};
+      jiraViews.set(cur.name, jiraView);
+      s.append(jiraFilters(cur.items, jiraView));
+    }
     if(cur.items?.[0]?.type==='mr'){const f=document.createElement('select');f.className='s';
       f.innerHTML=['all','merged','notmerged'].map(v=>`<option value="${v}">${esc(T(v==='all'?'f_all':v))}</option>`).join('');
       f.value=MF;f.onchange=()=>{MF=f.value;render()};s.append(f)}
-    const t=table(sys,cur);s.append(typeof t==='string'?Object.assign(document.createElement('div'),{innerHTML:t}):t);m.append(s)}
+    s.append(table(sys, cur, jiraView));
+    m.append(s);
+  }
+  if (focusedJiraControl) {
+    m.querySelector(`[data-jira-control="${CSS.escape(focusedJiraControl)}"]`)?.focus({ preventScroll: true });
+  }
   document.getElementById('t').textContent=T('updated')+' '+new Date().toLocaleTimeString(L==='fa'?'fa':undefined)}
 async function load(){
   if(!D)document.getElementById('m').innerHTML=`<p class="m">${esc(T('loading'))}</p>`;

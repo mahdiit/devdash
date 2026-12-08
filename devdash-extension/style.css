@@ -25,6 +25,46 @@ h2{font-size:15px;margin:0 0 8px}
 .tab{background:none;color:var(--mut);border-radius:6px 6px 0 0;border-bottom:2px solid transparent}
 .tab.on{color:var(--fg);border-bottom-color:var(--ac);font-weight:600}
 .n{background:var(--bd);color:var(--fg);border-radius:10px;padding:0 7px;font-size:12px;margin-inline-start:6px}
+.jira-filters, .jira-filters label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.jira-filters { gap: 8px 14px; margin-block: 8px; color: var(--mut); font-size: 12px; }
+.jira-filters label { min-width: 0; max-width: 100%; }
+.jira-filters select {
+  min-width: 0;
+  min-height: 32px;
+  max-inline-size: min(220px, 100%);
+  padding: 3px 8px;
+  border: 1px solid var(--bd);
+  color: var(--fg);
+  background: var(--card);
+}
+.jira-sort-heading { padding-block: 0; }
+.jira-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  margin-inline: -4px;
+  padding: 0 4px;
+  color: inherit;
+  background: transparent;
+}
+.jira-sort:hover { color: var(--fg); background: var(--bg); }
+[aria-sort] .jira-sort { color: var(--ac); }
+.jira-sort:focus-visible, .jira-filters select:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
+.jira-sort-icon { display: grid; gap: 3px; }
+.jira-sort-icon::before, .jira-sort-icon::after {
+  content: "";
+  border-inline: 3px solid transparent;
+}
+.jira-sort-icon::before { border-bottom: 4px solid currentColor; }
+.jira-sort-icon::after { border-top: 4px solid currentColor; }
+[aria-sort="ascending"] .jira-sort-icon::after,
+[aria-sort="descending"] .jira-sort-icon::before { visibility: hidden; }
 table{width:100%;border-collapse:collapse}th{color:var(--mut);font-size:12px;font-weight:600;text-align:start;padding:4px 8px;white-space:nowrap}
 td{padding:6px 8px;border-top:1px solid var(--bd);vertical-align:top}tr:hover td{background:color-mix(in srgb,var(--ac) 6%,transparent)}
 a{color:var(--ac);text-decoration:none}a:hover{text-decoration:underline}

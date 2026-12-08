@@ -34,6 +34,8 @@ export const I = {
     prompt: 'Comment text:', ok: 'Done', confirmApprove: 'Approve this merge request?', ago: ['m ago', 'h ago', 'd ago'], lang: 'فارسی',
     newc: 'new', newb: 'NEW', jstat: 'Jira status mix', c_title: 'Title', c_project: 'Project', c_author: 'Author', c_status: 'Status',
     c_updated: 'Updated', c_summary: 'Summary', c_priority: 'Priority', c_actions: 'Actions', c_created: 'Created', today: 'today', days: 'days', hours: 'hours', merged: 'Merged', notmerged: 'Not merged', f_all: 'All', c_key: 'Key', c_threads: 'Review threads',
+    jiraNoMatches: 'No tasks match these filters.', jiraUnset: 'Not set', jiraSortName: 'Sort by name',
+    jiraSortReset: 'Restore query order',
     open: 'open', resolved: 'resolved', tthreads: 'Review threads (all MRs)', settings: 'Settings', empty: 'Nothing configured yet.',
     // options
     s_title: 'Dashboard settings', tab_jira: 'Jira', tab_gitlab: 'GitLab', f_url: 'Server URL', f_token: 'Access token', f_user: 'Username',
@@ -55,6 +57,8 @@ export const I = {
     prompt: 'متن نظر:', ok: 'انجام شد', confirmApprove: 'این درخواست ادغام تأیید شود؟', ago: ['دقیقه پیش', 'ساعت پیش', 'روز پیش'], lang: 'English',
     newc: 'جدید', newb: 'جدید', jstat: 'وضعیت تسک‌های جیرا', c_title: 'عنوان', c_project: 'پروژه', c_author: 'نویسنده', c_status: 'وضعیت',
     c_updated: 'به‌روزرسانی', c_summary: 'خلاصه', c_priority: 'اولویت', c_actions: 'عملیات', c_created: 'ایجاد', today: 'امروز', days: 'روز', hours: 'ساعت', merged: 'ادغام‌شده', notmerged: 'ادغام‌نشده', f_all: 'همه', c_key: 'کلید', c_threads: 'نظرات بازبینی',
+    jiraNoMatches: 'هیچ تسکی با این فیلترها مطابقت ندارد.', jiraUnset: 'تنظیم‌نشده', jiraSortName: 'مرتب‌سازی بر اساس نام',
+    jiraSortReset: 'بازگشت به ترتیب کوئری',
     open: 'باز', resolved: 'حل‌شده', tthreads: 'نظرات بازبینی (همه MRها)', settings: 'تنظیمات', empty: 'هنوز چیزی تنظیم نشده است.',
     s_title: 'تنظیمات داشبورد', tab_jira: 'جیرا', tab_gitlab: 'گیت‌لب', f_url: 'آدرس سرور', f_token: 'توکن دسترسی', f_user: 'نام کاربری',
     f_auth: 'نوع احراز هویت', f_api: 'مسیر API', queries: 'کوئری‌ها', q_name: 'نام', q_query: 'کوئری', add: 'افزودن کوئری', del: 'حذف',

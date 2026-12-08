@@ -55,6 +55,10 @@ Add, remove or rename them in settings (extension) or `config.json` (local app).
 
 ## Release Notes
 
+### 1.4.0
+
+- Sort Jira tasks by Status or Priority name and combine both filters in the browser extension and local dashboard.
+
 ### 1.3.0
 
 - Jira Report now shows a copyable Rocket.Chat code block with one bullet per matched issue in the browser extension and local dashboard.

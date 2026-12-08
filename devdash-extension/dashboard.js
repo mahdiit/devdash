@@ -1,5 +1,8 @@
 import { getCfg, setCfg, collect, act, jiraReport, I, makeT, esc, applyLang } from './common.js';
 
+const jiraViews = new Map();
+const jiraColumns = { c_status: 'state', c_priority: 'priority' };
+
 let cfg, L, T, D = null, TAB = {}, timer, MF = 'all'; // MF: merged filter for MR tables
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} };
 let PREV = JSON.parse(ls('seen') || 'null'); // urls seen at last visit, fixed for this page session
@@ -42,21 +45,100 @@ const COLS = {
     ['c_threads', i => i.open == null ? '' : `<span class="nw"><b class="${i.open ? 'err' : ''}">${fmt(i.open)}</b> ${esc(T('open'))} · <span style="color:var(--ok)">${fmt(i.resolved)}</span> ${esc(T('resolved'))}</span>`]],
   todo: [['c_title', (i, n) => newb(n) + link(i)], ['c_status', i => `<span class="pill">${esc(i.status)}</span>`]],
   issue: [['c_key', i => `<a class="k" href="${esc(i.url)}" target="_blank">${esc(i.key)}</a>`], ['c_summary', (i, n) => newb(n) + `<span dir="auto">${esc(i.title)}</span>`],
-    ['c_status', i => `<span class="pill ${esc(i.cat)}">${esc(i.state)}</span>`], ['c_priority', i => esc(i.priority)]] };
-
+    ['c_status',i=>i.state?`<span class="pill ${esc(i.cat)}" dir="auto">${esc(i.state)}</span>`:'<span class="m">—</span>'],
+    ['c_priority',i=>`<bdi>${esc(jiraValue(i, 'priority') || '—')}</bdi>`]]};
 const dt=d=>new Date(d).toLocaleString(L==='fa'?'fa-IR':undefined,{dateStyle:'short',timeStyle:'short'});
 const when=d=>`${esc(ago(d))}<div class="m sm">${esc(dt(d))}</div>`; // relative text, exact timestamp below
 const created=d=>{const ms=Date.now()-new Date(d),n=Math.floor(ms/864e5),h=Math.floor(ms/36e5)%24; // age in days: 2 = yellow, >2 = red
   const span=[n&&fmt(n)+' '+esc(T('days')),(h||!n)&&fmt(h)+' '+esc(T('hours'))].filter(Boolean).join(' ');
   return `<span class="${n>2?'age-bad':n===2?'age-warn':''}">${span}</span><div class="m sm">${esc(dt(d))}</div>`};
-function table(sys,g){
+const jiraValue = (item, key) => key === 'priority' && item[key] === '-' ? '' : item[key] || '';
+
+function jiraItems(items, view) {
+  const keys = Object.values(jiraColumns);
+  const filtered = items.filter(item => keys.every(key =>
+    view[key] == null || jiraValue(item, key) === view[key]));
+  if (!view.sort) return filtered;
+
+  const compare = new Intl.Collator(L, { numeric: true }).compare;
+  return filtered.sort((left, right) => {
+    const a = jiraValue(left, view.sort), b = jiraValue(right, view.sort);
+    if (!a || !b) return Number(!a) - Number(!b);
+    return (view.descending ? -1 : 1) * compare(a, b);
+  });
+}
+
+function jiraFilters(items, view) {
+  const filters = document.createElement('div');
+  filters.className = 'jira-filters';
+  const compare = new Intl.Collator(L, { numeric: true }).compare;
+  for (const [heading, key] of Object.entries(jiraColumns)) {
+    const label = document.createElement('label');
+    label.textContent = T(heading);
+    const values = [...new Set(items.map(item => jiraValue(item, key)))];
+    if (view[key] != null && !values.includes(view[key])) values.push(view[key]);
+    values.sort(compare);
+
+    const select = document.createElement('select');
+    select.dataset.jiraControl = 'jira/filter/' + key;
+    select.add(new Option(T('f_all')));
+    for (const value of values) select.add(new Option(value || T('jiraUnset')));
+    select.selectedIndex = values.indexOf(view[key]) + 1;
+    select.onchange = () => {
+      view[key] = values[select.selectedIndex - 1];
+      render();
+    };
+    label.append(select);
+    filters.append(label);
+  }
+  return filters;
+}
+
+function configureJiraHeading(th, key, view) {
+  const direction = view.sort === key ? (view.descending ? 'descending' : 'ascending') : '';
+  if (direction) th.setAttribute('aria-sort', direction);
+  th.classList.add('jira-sort-heading');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'jira-sort';
+  button.dataset.jiraControl = 'jira/sort/' + key;
+  button.title = T(direction === 'descending' ? 'jiraSortReset' : 'jiraSortName');
+  button.textContent = th.textContent;
+  const icon = document.createElement('span');
+  icon.className = 'jira-sort-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  button.append(icon);
+  button.onclick = () => {
+    view.sort = direction === 'descending' ? null : key;
+    view.descending = direction === 'ascending';
+    render();
+  };
+  th.replaceChildren(button);
+}
+
+function table(sys,g,jiraView){
   const d=document.createElement('div');
   if(g.error){d.className='err ltr';d.textContent=g.error;return d}
-  const items=g.items[0]?.type==='mr'?g.items.filter(i=>MF==='all'||(MF==='merged')===i.merged):g.items;
-  if(!items.length){d.className='m';d.textContent=T('none');return d}
-  const type=items[0].type,cols=COLS[type],hasCreated=type!=='issue',tbl=document.createElement('table');
-  tbl.innerHTML='<tr>'+cols.map(c=>`<th>${esc(T(c[0]))}</th>`).join('')+(hasCreated?`<th>${esc(T('c_created'))}</th>`:'')+`<th>${esc(T('c_updated'))}</th><th>${esc(T('c_actions'))}</th></tr>`;
-  for(const i of items){const tr=tbl.insertRow(),n=isNew(sys,g,i);
+  const type = g.items[0]?.type;
+  const items = jiraView ? jiraItems(g.items, jiraView) : type === 'mr'
+    ? g.items.filter(i=>MF==='all'||(MF==='merged')===i.merged) : g.items;
+  if (!items.length && (!jiraView || !type)) { d.className = 'm'; d.textContent = T('none'); return d; }
+  const cols=COLS[type],hasCreated=type!=='issue',tbl=document.createElement('table');
+  const headings = [...cols.map(([label]) => label), ...(hasCreated ? ['c_created'] : []), 'c_updated', 'c_actions'];
+  tbl.innerHTML = '<thead><tr>' + headings.map(label => `<th scope="col">${esc(T(label))}</th>`).join('') + '</tr></thead>';
+  if (jiraView) {
+    for (const [index, label] of headings.entries()) {
+      if (jiraColumns[label]) configureJiraHeading(tbl.tHead.rows[0].cells[index], jiraColumns[label], jiraView);
+    }
+  }
+  const body = tbl.createTBody();
+  if (!items.length) {
+    const cell = body.insertRow().insertCell();
+    cell.colSpan = headings.length;
+    cell.className = 'm';
+    cell.textContent = T('jiraNoMatches');
+  }
+  for(const i of items){const tr=body.insertRow(),n=isNew(sys,g,i);
     tr.innerHTML=cols.map(c=>`<td>${c[1](i,n)}</td>`).join('')+(hasCreated?`<td class="nw">${created(i.created)}</td>`:'')+`<td class="nw">${when(i.updated)}</td><td><button class="s ops" title="${esc(T('c_actions'))}">⋯</button></td>`;
     const b=tr.querySelector('.ops');b.onclick=e=>{e.stopPropagation();openMenu(b,A[i.type](i,b))}}
   return tbl}
@@ -65,6 +147,7 @@ function tile(color, html, onclick, cls = '') {
   if (onclick) b.onclick = onclick; else b.style.cursor = 'default'; $('kpi').append(b); return b;
 }
 function render() {
+  const focusedJiraControl = document.activeElement?.dataset.jiraControl;
   $('kpi').innerHTML = '';
   for (const [sys, v] of Object.entries(D)) for (const g of v.groups) {
     const nw = g.items ? g.items.filter(i => isNew(sys, g, i)).length : 0;
@@ -88,10 +171,19 @@ function render() {
     s.innerHTML = `<h2>${sys === 'gitlab' ? 'GitLab' : 'Jira'} <a class="m" href="${esc(v.url)}" target="_blank">${esc(v.url)}</a></h2><div class="tabs"></div>`;
     for (const g of v.groups) { const b = document.createElement('button'); b.className = 'tab' + (g === cur ? ' on' : '');
       b.innerHTML = esc(Q(g.name)) + `<span class="n">${g.items ? fmt(g.items.length) : '!'}</span>`; b.onclick = () => { TAB[sys] = g.name; render(); }; s.querySelector('.tabs').append(b); }
+    let jiraView;
+    if (sys === 'jira' && cur.items && (cur.items.length || jiraViews.has(cur.name))) {
+      jiraView = jiraViews.get(cur.name) ?? {};
+      jiraViews.set(cur.name, jiraView);
+      s.append(jiraFilters(cur.items, jiraView));
+    }
     if (cur.items?.[0]?.type === 'mr') { const f = document.createElement('select'); f.className = 's';
       f.innerHTML = ['all', 'merged', 'notmerged'].map(v => `<option value="${v}">${esc(T(v === 'all' ? 'f_all' : v))}</option>`).join('');
       f.value = MF; f.onchange = () => { MF = f.value; render(); }; s.append(f); }
-    s.append(table(sys, cur)); m.append(s);
+    s.append(table(sys, cur, jiraView)); m.append(s);
+  }
+  if (focusedJiraControl) {
+    m.querySelector(`[data-jira-control="${CSS.escape(focusedJiraControl)}"]`)?.focus({ preventScroll: true });
   }
   $('t').textContent = T('updated') + ' ' + new Date().toLocaleTimeString(L === 'fa' ? 'fa' : undefined);
 }
